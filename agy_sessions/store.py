@@ -927,12 +927,49 @@ def filter_sessions_by_scope(
     return out
 
 
+def _fts_term_matches(gemini_dir: str, terms: list[str]) -> dict[str, set[str]]:
+    """Query SQLite conversations_fts per term, returning {term: {conversation_id, ...}}."""
+    out: dict[str, set[str]] = {}
+    sdb = os.path.join(gemini_dir, "conversation_summaries.db")
+    if not os.path.isfile(sdb) or not terms:
+        return out
+    try:
+        with contextlib.closing(_connect_ro(sdb)) as conn:
+            cur = conn.cursor()
+            for term in terms:
+                sub_tokens = _FTS_TOKEN_RE.findall(term)
+                if not sub_tokens:
+                    continue
+                fts_expr = " ".join(f'"{tok}"*' for tok in sub_tokens)
+                rows = cur.execute(
+                    "SELECT DISTINCT conversation_id FROM conversations_fts WHERE conversations_fts MATCH ?",
+                    (fts_expr,),
+                ).fetchall()
+                out[term] = {r[0] for r in rows}
+    except Exception as ex:
+        debug_log(f"FTS5 live query skipped for {sdb}: {ex}")
+    return out
+
+
 def filter_sessions_instant(sessions: list[Session], query: str) -> list[Session]:
-    """Fast live text filter across session titles, previews, workspaces, prompts, and UUIDs."""
+    """Fast live filter across session metadata + full conversation text via SQLite FTS5.
+
+    Preserves input order within two tiers:
+      1. Metadata matches (all terms match title/preview/folder/UUID/tags/prompts)
+      2. Full-text matches (remaining terms matched via conversations_fts message bodies)
+    """
     terms = [t.lower() for t in query.strip().split() if t.strip()]
     if not terms:
         return list(sessions)
-    matched: list[Session] = []
+
+    # Pre-fetch per-term FTS5 hits once per gemini_dir (~3-5ms total)
+    fts_by_dir: dict[str, dict[str, set[str]]] = {}
+    for gdir in {s.gemini_dir for s in sessions}:
+        fts_by_dir[gdir] = _fts_term_matches(gdir, terms)
+
+    meta_tier: list[Session] = []
+    fts_tier: list[Session] = []
+
     for s in sessions:
         haystack_parts = [
             s.display_title,
@@ -950,9 +987,16 @@ def filter_sessions_instant(sessions: list[Session], query: str) -> list[Session
             if len(s.user_prompts) > 1:
                 haystack_parts.append(s.user_prompts[-1])
         haystack = " ".join(haystack_parts).lower()
+
         if all(t in haystack for t in terms):
-            matched.append(s)
-    return matched
+            meta_tier.append(s)
+            continue
+
+        dir_fts = fts_by_dir.get(s.gemini_dir) or {}
+        if all((t in haystack) or (s.uuid in dir_fts.get(t, ())) for t in terms):
+            fts_tier.append(s)
+
+    return meta_tier + fts_tier
 
 
 def sort_sessions(sessions: list[Session], sort_by: str = "recent") -> list[Session]:
@@ -1000,30 +1044,71 @@ def _fts_candidate_ids(gemini_dir: str, words: list[str]) -> Optional[tuple[set[
         return None
 
 
-def _extract_searchable_text(step_data: dict[str, Any], search_all: bool = False) -> str:
-    parts: list[str] = []
-    source = step_data.get("source")
-    step_type = step_data.get("type")
+def _extract_searchable_segments(step_data: dict[str, Any], search_all: bool = False) -> list[tuple[str, str]]:
+    """Return list of (role_label, text) segments for a single transcript JSONL step."""
+    source = str(step_data.get("source") or "")
+    step_type = str(step_data.get("type") or "")
+    segs: list[tuple[str, str]] = []
+
     if search_all:
-        if step_data.get("content"):
-            parts.append(str(step_data["content"]))
-        if step_data.get("thinking"):
-            parts.append(str(step_data["thinking"]))
-        for tc in step_data.get("tool_calls") or []:
-            if isinstance(tc, dict):
-                if tc.get("name"):
-                    parts.append(str(tc["name"]))
-                if tc.get("args"):
-                    parts.append(json.dumps(tc["args"]))
+        if source == "USER_EXPLICIT" and step_type == "USER_INPUT":
+            if step_data.get("content"):
+                segs.append(("User", clean_user_prompt(str(step_data["content"]), single_line=False)))
+        elif source == "MODEL" and step_type == "PLANNER_RESPONSE":
+            if step_data.get("content"):
+                segs.append(("Assistant", str(step_data["content"])))
+            if step_data.get("thinking"):
+                segs.append(("Thought", str(step_data["thinking"])))
+            for tc in step_data.get("tool_calls") or []:
+                if isinstance(tc, dict):
+                    tc_parts = []
+                    if tc.get("name"):
+                        tc_parts.append(str(tc["name"]))
+                    if tc.get("args"):
+                        tc_parts.append(json.dumps(tc["args"]))
+                    if tc_parts:
+                        segs.append(("Tool Call", " ".join(tc_parts)))
+        elif source == "MODEL":
+            if step_data.get("content"):
+                segs.append(("Tool Output", str(step_data["content"])))
+            if step_data.get("thinking"):
+                segs.append(("Thought", str(step_data["thinking"])))
+        else:
+            label = step_type.replace("_", " ").title() if step_type else "System"
+            if step_data.get("content"):
+                segs.append((label, str(step_data["content"])))
+            if step_data.get("error"):
+                segs.append((label, str(step_data["error"])))
     else:
-        is_user = source == "USER_EXPLICIT" and step_type == "USER_INPUT"
-        is_asst = source == "MODEL" and step_type == "PLANNER_RESPONSE"
-        if (is_user or is_asst) and step_data.get("content"):
-            text = str(step_data["content"])
-            if is_user:
-                text = clean_user_prompt(text, single_line=False)
-            parts.append(text)
-    return " ".join(parts)
+        if source == "USER_EXPLICIT" and step_type == "USER_INPUT" and step_data.get("content"):
+            segs.append(("User", clean_user_prompt(str(step_data["content"]), single_line=False)))
+        elif source == "MODEL" and step_type == "PLANNER_RESPONSE" and step_data.get("content"):
+            segs.append(("Assistant", str(step_data["content"])))
+
+    return segs
+
+
+def _file_contains_all_substrings(file_path: str, needles_lower: list[bytes]) -> bool:
+    """Fast C-level lowercase byte scan to skip non-matching transcripts before JSON parsing."""
+    if not needles_lower:
+        return True
+    remaining = set(needles_lower)
+    overlap = max(len(n) for n in needles_lower)
+    tail = b""
+    try:
+        with open(file_path, "rb") as f:
+            while remaining:
+                chunk = f.read(1024 * 1024)
+                if not chunk:
+                    break
+                buf = tail + chunk.lower()
+                found_now = [n for n in remaining if n in buf]
+                for n in found_now:
+                    remaining.remove(n)
+                tail = buf[-overlap:] if len(buf) >= overlap else buf
+    except OSError:
+        return False
+    return not remaining
 
 
 def deep_grep_sessions(
@@ -1034,12 +1119,18 @@ def deep_grep_sessions(
     cache: Optional[TranscriptCache] = None,
     max_snippets: int = 10,
 ) -> list[Session]:
-    """Deep full-text grep across session transcripts (FTS5-accelerated when possible)."""
+    """Deep full-text grep across session transcripts (FTS5 + fast raw-byte pre-filtered)."""
     clean_words = [w.strip() for w in words if w.strip()]
     if not clean_words:
         return list(sessions)
 
     patterns = [re.compile(rf"\b{re.escape(w)}", re.IGNORECASE) for w in clean_words]
+    low_words = [w.lower() for w in clean_words]
+    # Fast byte/line pre-check is safe whenever all search words are simple ASCII identifiers
+    can_fast_precheck = all(
+        w.isascii() and all(ch.isalnum() or ch in "-_." for ch in w) for w in clean_words
+    )
+    needles_bytes = [w.encode("ascii") for w in low_words] if can_fast_precheck else []
 
     fts_by_dir: dict[str, Optional[tuple[set[str], set[str]]]] = {}
     if not search_all:
@@ -1059,52 +1150,63 @@ def deep_grep_sessions(
         if not log_path or not os.path.isfile(log_path):
             continue
 
-        steps_searchable: list[tuple[str, str, str, int]] = []
+        # Fast C-level file pre-check skips non-matching multi-MB transcripts in milliseconds!
+        if can_fast_precheck and not _file_contains_all_substrings(log_path, needles_bytes):
+            continue
+
+        steps_searchable: list[tuple[str, str, str, str, int]] = []
         try:
             with open(log_path, "r", encoding="utf-8", errors="replace") as f:
                 for idx, line in enumerate(f, 1):
                     if not line.strip():
                         continue
+                    # Skip json.loads on lines that cannot possibly match (preserving USER_INPUT markers for --turn)
+                    if can_fast_precheck:
+                        line_low = line.lower()
+                        has_word = any(w in line_low for w in low_words)
+                        if not has_word:
+                            if use_turn_matching and '"USER_INPUT"' in line:
+                                steps_searchable.append(("USER_EXPLICIT", "USER_INPUT", "User", "", idx))
+                            continue
                     try:
                         data = json.loads(line)
                     except json.JSONDecodeError:
                         continue
-                    text = _extract_searchable_text(data, search_all=search_all)
-                    if text:
-                        steps_searchable.append(
-                            (str(data.get("source") or ""), str(data.get("type") or ""), text, idx)
-                        )
+                    src = str(data.get("source") or "")
+                    st_type = str(data.get("type") or "")
+                    segs = _extract_searchable_segments(data, search_all=search_all)
+                    if segs:
+                        for desc, text in segs:
+                            steps_searchable.append((src, st_type, desc, text, idx))
+                    elif use_turn_matching and src == "USER_EXPLICIT" and st_type == "USER_INPUT":
+                        steps_searchable.append((src, st_type, "User", "", idx))
         except Exception:
             continue
 
         if use_turn_matching:
             turns: list[str] = []
             cur_parts: list[str] = []
-            for src, st_type, text, _ in steps_searchable:
+            for src, st_type, _, text, _ in steps_searchable:
                 if src == "USER_EXPLICIT" and st_type == "USER_INPUT":
                     if cur_parts:
                         turns.append(" ".join(cur_parts))
                         cur_parts = []
-                cur_parts.append(text)
+                if text:
+                    cur_parts.append(text)
             if cur_parts:
                 turns.append(" ".join(cur_parts))
             is_match = any(all(p.search(turn) for p in patterns) for turn in turns)
         else:
-            joined = " ".join(t for _, _, t, _ in steps_searchable)
+            joined = " ".join(t for _, _, _, t, _ in steps_searchable if t)
             is_match = all(p.search(joined) for p in patterns)
 
         if not is_match:
             continue
 
         candidates: list[dict[str, Any]] = []
-        for src, st_type, text, step_num in steps_searchable:
-            if src == "USER_EXPLICIT" and st_type == "USER_INPUT":
-                desc = "User"
-            elif src == "MODEL":
-                desc = "Assistant" if st_type == "PLANNER_RESPONSE" else "Thought"
-            else:
-                desc = st_type.replace("_", " ").title()
-
+        for _, _, desc, text, step_num in steps_searchable:
+            if not text:
+                continue
             for line in text.splitlines():
                 ls = sanitize_single_line(line)
                 if not ls:

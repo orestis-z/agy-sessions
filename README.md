@@ -23,7 +23,7 @@ Fast, scrollable interactive TUI & CLI browser for Antigravity (`agy`) conversat
 - **Fast Startup**: Reads metadata directly from `conversation_summaries.db`, `cache/conversation_metadata.json`, and an mtime/size disk cache, parsing transcripts lazily on demand.
 - **Clean Session List**: Hides child/internal subagent sessions by default (toggle anytime with `i`), showing `(+N)` badges on parent sessions and a `●` live indicator on active runs.
 - **Flexible Folder Scoping**: Point at any folder (`agy-sessions ~/repos/foo`), include subfolders (`-r`), or cycle `Exact folder → Folder + subfolders → All workspaces` with `w`.
-- **FTS5-Accelerated Deep Search (`F` / `--grep`)**: Uses Antigravity's SQLite `conversations_fts` full-text index with match-centered snippet previews.
+- **Two-Tier Fast Search (`/` & `F`)**: `/` searches titles, folders, tags, UUIDs, **and** all user/assistant messages live as you type via Antigravity's SQLite `conversations_fts` index (~5 ms); `F` (or `--grep --search-all`) deep-greps everything including tool outputs and thoughts with match-centered snippets.
 - **Short UUID Prefix Lookup**: Open a transcript with a unique prefix like `agy-sessions 8f4a2c19`.
 - **Script-Friendly Output**: Automatically switches to a width-aware compact table when piped, plus `--plain`, `--json`, `-v`/`-vv`, `--limit`, `--max-len`, and familiar `agy-explore` CLI flags.
 
@@ -68,8 +68,8 @@ agy-sessions --grep stripe auth  # Full-text search across transcripts
 | `Enter` | Resume selected session in `agy` |
 | `v` / `Tab` / `→` | Open scrollable transcript viewer |
 | `f` | Inspect generated brain artifacts |
-| `/` | Live instant filter (title, prompt, path, UUID) |
-| `F` | Deep full-text grep across transcripts |
+| `/` | Live instant search (titles, folders & messages via FTS5) |
+| `F` | Deep grep all fields (dialogue, tool outputs & thoughts) |
 | `w` | Cycle scope: Exact folder → Subfolders → All |
 | `s` | Cycle sort: Recent / Steps / Duration / Size / Title |
 | `i` | Toggle hidden subagent & internal sessions |

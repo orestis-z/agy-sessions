@@ -89,7 +89,7 @@ def print_help(use_color: bool = True) -> None:
     print(f"{c['B']}Interactive TUI shortcuts:{c['R']}")
     print("  ↑/↓ j/k PgUp/Dn   Scroll sessions          Enter        Resume session directly in agy")
     print("  v / Tab / →       Scrollable transcript    f            Inspect generated brain artifacts")
-    print("  /                 Live instant filter      F            Deep full-text transcript grep")
+    print("  /                 Instant search (FTS5)    F            Deep grep (incl. tools & thoughts)")
     print("  w                 Cycle folder scope       s            Cycle sort order")
     print("  i                 Toggle subagents         c / C        Copy resume command / UUID")
     print("  p                 Toggle preview pane      ?            Show full shortcut overlay")

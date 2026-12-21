@@ -332,10 +332,22 @@ class TestStoreAndBrowserState(unittest.TestCase):
         inst = filter_sessions_instant(all_non_sub, "webhook billing")
         self.assertEqual([s.uuid for s in inst], ["11111111-aaaa-bbbb-cccc-000000000001"])
 
+        # Instant filter also searches full conversation text via FTS5 + cross-field (folder + body)
+        fts_only = filter_sessions_instant(all_non_sub, "persistence")
+        self.assertEqual([s.uuid for s in fts_only], ["11111111-aaaa-bbbb-cccc-000000000001"])
+
+        cross_field = filter_sessions_instant(all_non_sub, "my-app persistence")
+        self.assertEqual([s.uuid for s in cross_field], ["11111111-aaaa-bbbb-cccc-000000000001"])
+
         grepped = deep_grep_sessions(all_non_sub, ["idempotency", "Stripe"], cache=self.cache)
         self.assertEqual([s.uuid for s in grepped], ["11111111-aaaa-bbbb-cccc-000000000001"])
         self.assertGreaterEqual(grepped[0].total_matches, 2)
         self.assertTrue(len(grepped[0].matched_snippets) >= 2)
+
+        # Deep grep with search_all=True finds tool output and labels it "Tool Output" (not "Thought")
+        tool_grep = deep_grep_sessions(all_non_sub, ["line", "12"], search_all=True, cache=self.cache)
+        self.assertEqual([s.uuid for s in tool_grep], ["11111111-aaaa-bbbb-cccc-000000000001"])
+        self.assertTrue(any(sn["desc"] == "Tool Output" for sn in tool_grep[0].matched_snippets))
 
         # Sorting by steps puts 85-step session first
         by_steps = sort_sessions(all_non_sub, sort_by="steps")

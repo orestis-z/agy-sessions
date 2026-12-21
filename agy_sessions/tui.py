@@ -292,15 +292,18 @@ class BrowserState:
                     s.matched_snippets = []
                     s.total_matches = 0
 
-        if self.filter_query.strip():
-            scoped = filter_sessions_instant(scoped, self.filter_query)
-
         if self.sort_by == "duration":
             for s in scoped:
                 if not s.enriched:
                     enrich_session(s, cache=self.cache, load_brain_files=False)
 
-        self.visible_sessions = sort_sessions(scoped, sort_by=self.sort_by)
+        scoped = sort_sessions(scoped, sort_by=self.sort_by)
+
+        if self.filter_query.strip():
+            # Preserves sort order within metadata-first and FTS5 body-match tiers
+            scoped = filter_sessions_instant(scoped, self.filter_query)
+
+        self.visible_sessions = scoped
 
         if keep_uuid:
             for idx, s in enumerate(self.visible_sessions):
@@ -529,11 +532,11 @@ class AgyTUI:
         now = time.monotonic()
         if self.input_mode is not None:
             if self.input_mode == "filter":
-                label = " Filter: "
-                hint = "  (Enter confirm · Esc clear)"
+                label = " Search: "
+                hint = "  (titles, folders & messages · Enter confirm · Esc clear)"
             elif self.input_mode == "grep":
-                label = " Deep Grep: "
-                hint = "  (Enter search transcripts · Esc cancel)"
+                label = " Deep Grep (all fields): "
+                hint = "  (incl. tools & thoughts · Enter run · Esc cancel)"
             else:
                 label = " Search transcript: "
                 hint = "  (Enter jump · Esc clear)"
@@ -562,7 +565,8 @@ class AgyTUI:
             if self.state.filter_query:
                 parts.append((f"[Filter: {self.state.filter_query}]", self._attr(PAIR_SEARCH_HL)))
             if self.state.grep_words:
-                parts.append((f"[Grep: {' '.join(self.state.grep_words)}]", self._attr(PAIR_SEARCH_HL)))
+                g_lbl = "Deep Grep (all)" if self.state.search_all else "Grep"
+                parts.append((f"[{g_lbl}: {' '.join(self.state.grep_words)}]", self._attr(PAIR_SEARCH_HL)))
             if parts:
                 x = 1
                 for txt, attr in parts:
@@ -1146,8 +1150,8 @@ class AgyTUI:
                 ("r", "Refresh sessions from disk"),
             ]),
             ("Filter, Search & View", [
-                ("/", "Instant filter (title, prompt, path, ID)"),
-                ("F", "Deep full-text grep across transcripts"),
+                ("/", "Instant search (titles, folders & messages via FTS5)"),
+                ("F", "Deep grep all fields (incl. tools & thoughts)"),
                 ("w", "Cycle scope: Exact → Subfolders → All"),
                 ("s", "Cycle sort: Recent / Steps / Duration / Size / Title"),
                 ("i", "Toggle hidden subagent & internal sessions"),
@@ -1241,12 +1245,14 @@ class AgyTUI:
                 if scr is not None and val:
                     _, cols = scr.getmaxyx()
                     self._safe_addstr(scr, 1, 0, " " * max(1, cols - 1), self._attr(PAIR_NORMAL))
-                    self._safe_addstr(scr, 1, 1, f'Searching transcripts for "{val}"…', self._attr(PAIR_YELLOW, curses.A_BOLD))
+                    self._safe_addstr(scr, 1, 1, f'Deep searching all fields for "{val}"…', self._attr(PAIR_YELLOW, curses.A_BOLD))
                     scr.refresh()
+                # Interactive F searches all fields (dialogue + thoughts + tool outputs)
+                self.state.search_all = True
                 self.state.grep_words = [w for w in val.split() if w]
                 self.state.recompute()
                 if self.state.grep_words:
-                    self.set_toast(f"Grep found {len(self.state.visible_sessions)} session(s).")
+                    self.set_toast(f"Deep grep found {len(self.state.visible_sessions)} session(s).")
             elif mode == "t_search" and self.transcript_doc is not None:
                 self.transcript_doc.search_query = val
                 self.transcript_doc.rebuild(self.transcript_doc._last_width or 80)
