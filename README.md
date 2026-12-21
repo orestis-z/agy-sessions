@@ -1,29 +1,31 @@
 # agy-sessions
 
-Fast, scrollable interactive TUI & CLI explorer for Antigravity (`agy`) conversation sessions — inspired by `agy-explore`, built from scratch with zero mandatory third-party dependencies.
+Fast, scrollable interactive TUI & CLI browser for Antigravity (`agy`) conversation sessions — inspired by [`agy-explore`](https://github.com/dpavlin/agy-explore), with zero mandatory third-party dependencies.
 
-![agy-sessions interactive TUI](assets/screenshot.png)
+![agy-sessions interactive TUI demo](assets/demo.gif)
 
 <details>
-<summary>Scrollable Transcript Viewer (press <code>v</code> or <code>Tab</code>)</summary>
+<summary>Static screenshots (Session Browser &amp; Transcript Viewer)</summary>
+
+![agy-sessions session browser](assets/screenshot.png)
 
 ![agy-sessions transcript viewer](assets/transcript.png)
 
 </details>
 
-## Highlights
+## Features
 
-- **Scrollable interactive TUI** (split session list + live preview pane, mouse wheel support, responsive narrow/wide layouts, scrollbar indicator).
-- **Clean sentence & title truncation**: pulls auto-generated summaries/titles from `conversation_summaries.db` and `annotations/`, wraps and caps long prompts with word-boundary `…` truncation (display-width-aware for Unicode/CJK/emojis).
-- **Direct resume on `Enter`**: exits cleanly into the session's workspace and runs `agy --conversation <id>` (or `agyp` for profiles).
-- **Scrollable Transcript Viewer (`v` / `Tab`)**: jump between user prompts (`n`/`N`), search inside transcripts (`/`), toggle thoughts (`t`) and tools (`o`), expand/collapse long tool outputs (`e`).
-- **Artifacts Inspector (`f`)**: browse and read generated brain files (`implementation_plan.md`, `walkthrough.md`, etc.) right inside the TUI.
-- **Instant startup (~30ms)**: indexes directly from `conversation_summaries.db` + `cache/conversation_metadata.json` + disk metadata cache instead of eagerly reading every multi-MB `transcript_full.jsonl`.
-- **Subagent filtering**: hides noisy child/internal subagent sessions by default (toggle with `i`), showing `(+N)` badges on parent sessions.
-- **Flexible folder scoping**: pass any folder (`agy-sessions ~/repos/foo`), include subfolders (`-r`), or cycle Exact → Subfolders → All with `w`.
-- **FTS5-accelerated deep search (`F` / `--grep`)**: uses Antigravity's built-in SQLite `conversations_fts` index for fast full-text transcript search.
-- **Short UUID prefix lookup**: run `agy-sessions 2e2b5b72` instead of pasting the full 36-char UUID.
-- **Script-friendly non-interactive modes**: auto-switches to a width-aware compact table when piped, plus `--plain`, `--json`, `-v/-vv`, `--limit`, `--max-len`, and full `agy-explore` flag compatibility.
+- **Scrollable Split-Pane TUI**: Browse sessions with a live side-by-side preview pane (adapts to stacked layout on narrow terminals), scrollbar indicator, keyboard (`↑`/`↓`, `j`/`k`, `PgUp`/`PgDn`), and mouse wheel support.
+- **Readable Titles & Truncation**: Uses conversation titles/previews from `conversation_summaries.db` and `annotations/`, wraps and caps long prompts in the preview pane, and truncates lines at clean word boundaries (display-width-aware for Unicode/CJK/emojis).
+- **One-Key Resume (`Enter`)**: Exits cleanly into the session's workspace and launches `agy --conversation <id>` (or `agyp` for multi-profile setups).
+- **Scrollable Transcript Viewer (`v` / `Tab`)**: Jump between user prompts (`n`/`N`), search inside transcripts (`/`), toggle thoughts (`t`) and tool logs (`o`), and expand or collapse long tool outputs (`e`).
+- **Artifacts Inspector (`f`)**: Browse and read generated brain files (`implementation_plan.md`, `walkthrough.md`, etc.) directly inside the TUI.
+- **Fast Startup**: Reads metadata directly from `conversation_summaries.db`, `cache/conversation_metadata.json`, and an mtime/size disk cache, parsing transcripts lazily on demand.
+- **Clean Session List**: Hides child/internal subagent sessions by default (toggle anytime with `i`), showing `(+N)` badges on parent sessions and a `●` live indicator on active runs.
+- **Flexible Folder Scoping**: Point at any folder (`agy-sessions ~/repos/foo`), include subfolders (`-r`), or cycle `Exact folder → Folder + subfolders → All workspaces` with `w`.
+- **FTS5-Accelerated Deep Search (`F` / `--grep`)**: Uses Antigravity's SQLite `conversations_fts` full-text index with match-centered snippet previews.
+- **Short UUID Prefix Lookup**: Open a transcript with a unique prefix like `agy-sessions 8f4a2c19`.
+- **Script-Friendly Output**: Automatically switches to a width-aware compact table when piped, plus `--plain`, `--json`, `-v`/`-vv`, `--limit`, `--max-len`, and familiar `agy-explore` CLI flags.
 
 ## Installation
 
@@ -34,13 +36,12 @@ git clone https://github.com/orestis-z/agy-sessions.git
 uv tool install -e ./agy-sessions
 ```
 
-Or add lightweight shell functions to `~/.zshrc` (invokes `python3` directly with zero dependencies):
+Or add lightweight shell functions to `~/.zshrc` (runs directly with `python3`, no build step required):
 
 ```zsh
 agy-sessions() {
   PYTHONPATH="$HOME/repos/agy-sessions${PYTHONPATH:+:$PYTHONPATH}" python3 -m agy_sessions "$@"
 }
-agy-explore() { agy-sessions "$@"; }
 ```
 
 ## Usage
@@ -77,3 +78,7 @@ agy-sessions --grep stripe auth  # Full-text search across transcripts
 | `r` | Refresh sessions from disk |
 | `?` | Help overlay |
 | `Esc` / `q` | Clear filter / Back / Quit |
+
+## Acknowledgments
+
+Inspired by [dpavlin/agy-explore](https://github.com/dpavlin/agy-explore), whose CLI flags and `agyp` multi-profile conventions `agy-sessions` remains compatible with.
