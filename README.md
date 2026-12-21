@@ -1,8 +1,17 @@
 # agy-sessions
 
-Fast, scrollable interactive TUI & CLI explorer for Antigravity (`agy`) conversation sessions — an upgraded fork of `agy-explore` with zero mandatory third-party dependencies.
+Fast, scrollable interactive TUI & CLI explorer for Antigravity (`agy`) conversation sessions — inspired by `agy-explore`, built from scratch with zero mandatory third-party dependencies.
 
-## What's Better vs Original `agy-explore`
+![agy-sessions interactive TUI](assets/screenshot.png)
+
+<details>
+<summary>Scrollable Transcript Viewer (press <code>v</code> or <code>Tab</code>)</summary>
+
+![agy-sessions transcript viewer](assets/transcript.png)
+
+</details>
+
+## Highlights
 
 - **Scrollable interactive TUI** (split session list + live preview pane, mouse wheel support, responsive narrow/wide layouts, scrollbar indicator).
 - **Clean sentence & title truncation**: pulls auto-generated summaries/titles from `conversation_summaries.db` and `annotations/`, wraps and caps long prompts with word-boundary `…` truncation (display-width-aware for Unicode/CJK/emojis).

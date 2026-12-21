@@ -124,10 +124,11 @@ def smart_truncate(text: str, max_width: int, ellipsis: str = "…") -> str:
 
 
 def clip_to_width(text: str, max_width: int) -> str:
-    """Hard-clip text to exact max_width columns without ellipsis (safe for curses cells)."""
+    """Hard-clip text to exact max_width columns while preserving intentional spaces/padding."""
     if max_width <= 0 or not text:
         return ""
-    s = sanitize_single_line(text)
+    s = strip_ansi(text).replace("\t", "    ")
+    s = _CTRL_SINGLE_RE.sub(" ", s)
     acc: list[str] = []
     cur_w = 0
     for ch in s:

@@ -44,6 +44,8 @@ class TestTextUtil(unittest.TestCase):
 
         clipped = clip_to_width("🚀✨🎉 very long emoji title", 8)
         self.assertLessEqual(display_width(clipped), 8)
+        self.assertEqual(clip_to_width("   abc   ", 8), "   abc  ")
+        self.assertEqual(clip_to_width("     ", 5), "     ")
 
     def test_pad_to_width(self):
         p = pad_to_width("abc", 6, align="right")
