@@ -387,6 +387,33 @@ class TestStoreAndBrowserState(unittest.TestCase):
         doc.rebuild(70)
         self.assertGreaterEqual(len(doc.match_lines), 1)
 
+    def test_tui_filter_allows_arrow_navigation_without_enter(self):
+        import curses
+        from agy_sessions.tui import AgyTUI
+
+        sessions = discover_sessions()
+        st = BrowserState(sessions, str(self.paths["ws_root"]), initial_scope="all", cache=self.cache)
+        tui = AgyTUI(state=st, use_color=False)
+        tui._handle_list_key("/", 24)
+        self.assertEqual(tui.input_mode, "filter")
+
+        # Type a filter matching multiple sessions ("e" matches all 3) and navigate with Down/Up directly
+        tui._handle_input_key("e")
+        self.assertGreaterEqual(len(st.visible_sessions), 2)
+        self.assertEqual(st.selected_idx, 0)
+
+        tui._handle_input_key(curses.KEY_DOWN)
+        self.assertEqual(st.selected_idx, 1)
+        self.assertEqual(tui.input_mode, "filter")  # Still in search bar so user can keep refining
+
+        tui._handle_input_key(curses.KEY_UP)
+        self.assertEqual(st.selected_idx, 0)
+
+        # Tab opens transcript directly from live search
+        tui._handle_input_key("\t")
+        self.assertIsNone(tui.input_mode)
+        self.assertEqual(tui.mode, "transcript")
+
 
 if __name__ == "__main__":
     unittest.main()

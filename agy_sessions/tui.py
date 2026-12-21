@@ -533,7 +533,7 @@ class AgyTUI:
         if self.input_mode is not None:
             if self.input_mode == "filter":
                 label = " Search: "
-                hint = "  (titles, folders & messages · Enter confirm · Esc clear)"
+                hint = "  (↑/↓ select · Enter confirm · Tab transcript · Esc clear)"
             elif self.input_mode == "grep":
                 label = " Deep Grep (all fields): "
                 hint = "  (incl. tools & thoughts · Enter run · Esc cancel)"
@@ -1277,6 +1277,37 @@ class AgyTUI:
                 self.state.recompute()
             return True
 
+        # Allow navigating results directly while typing in live / search (no Enter needed first!)
+        if self.input_mode == "filter" and self.state is not None:
+            page = max(1, self._list_inner_h - 1)
+            if ch in (curses.KEY_DOWN, 14, "\x0e"):  # Down / Ctrl-N
+                self.state.move(1, self._list_inner_h)
+                return True
+            if ch in (curses.KEY_UP, 16, "\x10"):  # Up / Ctrl-P
+                self.state.move(-1, self._list_inner_h)
+                return True
+            if ch == curses.KEY_NPAGE:
+                self.state.move(page, self._list_inner_h)
+                return True
+            if ch == curses.KEY_PPAGE:
+                self.state.move(-page, self._list_inner_h)
+                return True
+            if ch == curses.KEY_HOME:
+                self.state.move(-len(self.state.visible_sessions), self._list_inner_h)
+                return True
+            if ch == curses.KEY_END:
+                self.state.move(len(self.state.visible_sessions), self._list_inner_h)
+                return True
+            if ch in ("\t", 9):  # Tab confirms filter & opens selected transcript directly
+                self.input_mode = None
+                sel = self.state.selected_session
+                if sel is not None:
+                    self._open_transcript_for_session(sel)
+                return True
+            if ch == curses.KEY_MOUSE:
+                self._handle_mouse()
+                return True
+
         if isinstance(ch, str) and ch.isprintable():
             self.input_buf += ch
             if self.input_mode == "filter" and self.state is not None:
@@ -1382,6 +1413,8 @@ class AgyTUI:
 
             if self.input_mode is not None:
                 self._handle_input_key(ch, scr=scr)
+                if self.result_action is not None:
+                    return self.result_action
                 continue
 
             if ch == curses.KEY_MOUSE:
