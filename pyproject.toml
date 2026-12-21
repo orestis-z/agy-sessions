@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agy-sessions"
+version = "2.0.0"
+description = "Fast interactive scrollable TUI & CLI explorer for Antigravity (agy) sessions"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+width = ["wcwidth>=0.2.0"]
+
+[project.scripts]
+agy-sessions = "agy_sessions.cli:main"
+agy-explore = "agy_sessions.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["agy_sessions*"]

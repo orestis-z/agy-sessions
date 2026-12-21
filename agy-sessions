@@ -1,0 +1,16 @@
+#!/usr/bin/env python3
+"""Entrypoint wrapper for agy-sessions (also replaces agy-explore)."""
+
+import os
+import sys
+
+# Ensure the repo root containing the agy_sessions package is importable via symlink.
+_SCRIPT_REAL = os.path.realpath(__file__)
+_REPO_ROOT = os.path.dirname(_SCRIPT_REAL)
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+
+from agy_sessions.cli import main  # noqa: E402
+
+if __name__ == "__main__":
+    main()
