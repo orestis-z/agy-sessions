@@ -21,7 +21,7 @@ Fast, scrollable interactive TUI & CLI explorer for Antigravity (`agy`) conversa
 Clone the repository and install with `uv`:
 
 ```bash
-git clone https://github.com/<your-user>/agy-sessions.git
+git clone https://github.com/orestis-z/agy-sessions.git
 uv tool install -e ./agy-sessions
 ```
 
