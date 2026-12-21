@@ -64,6 +64,21 @@ class TestCLIAndPTY(unittest.TestCase):
             self.assertIn("USER #1", out)
             self.assertIn("Added idempotency key persistence", out)
 
+    def test_moved_or_deleted_folder_still_lists_sessions(self):
+        env = {"AGY_BASE_DIR": str(self.paths["gdir"]), "XDG_CACHE_HOME": str(Path(self.tmp.name) / "cache")}
+        # Remove ws_other from disk to simulate a moved/deleted folder
+        ws_other = self.paths["ws_other"]
+        ws_other.rmdir()
+        self.assertFalse(ws_other.exists())
+
+        with mock.patch.dict(os.environ, env):
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                main([str(ws_other), "--plain", "--no-color"])
+            out = buf.getvalue()
+            self.assertIn("(moved/missing)", out)
+            self.assertIn("Untitled session first prompt fallback", out)
+
     def test_tui_pty_smoke(self):
         """Launch the real curses TUI inside a PTY, navigate, open transcript, and quit cleanly."""
         repo_root = str(Path(__file__).resolve().parent.parent)

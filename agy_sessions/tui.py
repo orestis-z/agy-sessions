@@ -598,6 +598,7 @@ class AgyTUI:
 
         # Row 0: Header
         short_dir = shorten_path(st.target_dir)
+        missing_tag = " (moved)" if st.scope != "all" and not os.path.isdir(st.target_dir) else ""
         scope_lbl = SCOPE_LABELS[st.scope]
         hidden_sub = st.hidden_subagent_count()
         count_txt = f"{len(st.visible_sessions)} session{'s' if len(st.visible_sessions) != 1 else ''}"
@@ -608,7 +609,7 @@ class AgyTUI:
         self._safe_addstr(scr, 0, 1, "agy-sessions", self._attr(PAIR_ACCENT, curses.A_BOLD))
         x = 14
         mid_budget = max(8, cols - x - display_width(right_txt) - 2)
-        mid_str = f"·  {short_dir}  [{scope_lbl}]  ·  {count_txt}"
+        mid_str = f"·  {short_dir}{missing_tag}  [{scope_lbl}]  ·  {count_txt}"
         self._safe_addstr(scr, 0, x, smart_truncate(mid_str, mid_budget), self._attr(PAIR_NORMAL, curses.A_BOLD))
         if cols > display_width(right_txt) + 18:
             self._safe_addstr(scr, 0, cols - display_width(right_txt), right_txt, self._attr(PAIR_YELLOW, curses.A_BOLD))
@@ -835,7 +836,10 @@ class AgyTUI:
             lines.append((prefix + smart_truncate(val, rem), val_attr))
 
         add_kv("ID:", sess.uuid, dim)
-        add_kv("Dir:", shorten_path(sess.workspace), accent)
+        ws_disp = shorten_path(sess.workspace)
+        if sess.workspace != "Unknown Workspace" and not os.path.isdir(sess.workspace):
+            ws_disp += " (moved/missing)"
+        add_kv("Dir:", ws_disp, accent)
         rel = format_relative_time(sess.mtime)
         upd_str = (
             f"{rel} ago ({sess.mtime_str})"

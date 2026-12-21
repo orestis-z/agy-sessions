@@ -46,12 +46,11 @@ def clean_workspace_path(path_str: Any) -> Optional[str]:
 def normalize_path(path_str: Optional[str]) -> Optional[str]:
     if not path_str or path_str == "Unknown Workspace":
         return None
+    expanded = os.path.expanduser(path_str)
     try:
-        if os.path.exists(path_str):
-            return os.path.realpath(path_str)
+        return os.path.realpath(expanded)
     except OSError:
-        pass
-    return os.path.normpath(os.path.abspath(path_str))
+        return os.path.normpath(os.path.abspath(expanded))
 
 
 def parse_iso_timestamp(val: Any) -> Optional[float]:

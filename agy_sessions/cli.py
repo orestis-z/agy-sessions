@@ -240,12 +240,13 @@ def render_plain_compact_table(
     term_w = shutil.get_terminal_size((100, 24)).columns
 
     header_dir = shorten_path(target_dir)
+    missing_note = " (moved/missing)" if scope != "all" and not os.path.isdir(target_dir) else ""
     sub_note = f" ({hidden_subagents} subagents hidden; pass --include-subagents)" if hidden_subagents else ""
     if total_before_limit is not None and total_before_limit > len(sessions):
         cnt_lbl = f"showing {len(sessions)} of {total_before_limit} sessions"
     else:
         cnt_lbl = f"{len(sessions)} session(s)"
-    print(f"{c['B']}{c['CYN']}agy-sessions{c['R']} · {header_dir} [{SCOPE_LABELS[scope]}] · {cnt_lbl}{c['D']}{sub_note}{c['R']}")
+    print(f"{c['B']}{c['CYN']}agy-sessions{c['R']} · {header_dir}{missing_note} [{SCOPE_LABELS[scope]}] · {cnt_lbl}{c['D']}{sub_note}{c['R']}")
 
     if not sessions:
         print(f"{c['YEL']}No matching sessions found.{c['R']} Try {c['B']}agy-sessions -r{c['R']} (subfolders) or {c['B']}agy-sessions -a{c['R']} (all).")
@@ -490,10 +491,11 @@ def main(argv: Optional[list[str]] = None) -> None:
 
         if pos:
             target = pos[0]
-            if os.path.isdir(target):
-                target_dir = os.path.abspath(target)
+            expanded_target = os.path.expanduser(target)
+            if os.path.isdir(expanded_target):
+                target_dir = os.path.abspath(expanded_target)
             else:
-                tpath, direct_sess, err_msg = _resolve_transcript_target(target, opts["profile_filter"])
+                tpath, direct_sess, err_msg = _resolve_transcript_target(expanded_target, opts["profile_filter"])
                 if err_msg:
                     sys.stderr.write(f"[-] Error: {err_msg}\n")
                     sys.exit(1)
@@ -526,9 +528,12 @@ def main(argv: Optional[list[str]] = None) -> None:
                             max_tool_lines=None if opts["full"] else 25,
                         )
                     sys.exit(0)
+                elif os.sep in target or target.startswith(("~", ".")):
+                    # Allow querying historical sessions for moved/deleted folders!
+                    target_dir = os.path.abspath(expanded_target)
                 else:
                     sys.stderr.write(
-                        f"[-] Error: Could not resolve '{target}' to an existing directory, transcript file, or conversation ID.\n"
+                        f"[-] Error: Could not resolve '{target}' to a directory, transcript file, or conversation ID.\n"
                     )
                     sys.exit(1)
 
